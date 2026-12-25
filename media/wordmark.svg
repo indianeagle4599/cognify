@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 522" role="img" aria-label="Cognify wordmark">
+  <g transform="translate(10, 26)">
+    <g transform="rotate(-60 216.6 229.6)">
+      <g fill="none" stroke="currentColor" stroke-linecap="butt">
+        <path d="M 196.591 420.461 A 192 192 0 1 1 392.087 307.61" stroke-width="12" opacity="0.28"/>
+        <path d="M 200.698 380.753 A 152 152 0 1 1 355.485 291.332" stroke-width="20" opacity="0.58"/>
+        <path d="M 207.999 310.247 A 81 81 0 1 1 290.451 262.876" stroke-width="78"/>
+      </g>
+    </g>
+  </g>
+  <text x="348" y="316" fill="currentColor" font-family="Avenir Next, Segoe UI, Helvetica Neue, Helvetica, sans-serif" font-size="224" font-weight="800" letter-spacing="-4">ognify</text>
+</svg>

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Cognify | Free Puzzle Games | Lost in Focus</title>
+    <meta name="description" content="Play Sudoku, Mastermind, Memorify and Battleship in one free puzzle app. Complete daily missions, climb leagues and unlock new styles.">
+    <meta name="author" content="Hitesh Goyal">
+    <meta name="theme-color" content="#000000">
+    <link rel="canonical" href="https://hiteshgoyal.me/cognify/">
+
+    <link rel="icon" type="image/webp" href="/cognify/media/icon.webp" id="cognify-favicon">
+    <link rel="apple-touch-icon" href="/cognify/media/icon.webp" id="cognify-apple-icon">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Cognify">
+    <meta property="og:title" content="Cognify | Lost in Focus">
+    <meta property="og:description" content="Make thinking fun again.">
+    <meta property="og:url" content="https://hiteshgoyal.me/cognify/">
+    <meta property="og:image" content="https://hiteshgoyal.me/cognify/media/og/cognify-og-v2.png?v=2026-12-28">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Cognify wordmark with the tagline Lost in Focus and Make thinking fun again, above its puzzle game icons.">
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Cognify | Lost in Focus">
+    <meta name="twitter:description" content="Make thinking fun again.">
+    <meta name="twitter:image" content="https://hiteshgoyal.me/cognify/media/og/cognify-og-v2.png?v=2026-12-28">
+    <meta name="twitter:image:alt" content="Cognify wordmark with the tagline Lost in Focus and Make thinking fun again, above its puzzle game icons.">
+
+    <script>
+        (function () {
+            var stored = null;
+            try { stored = localStorage.getItem('cognify-theme'); } catch (error) {}
+            var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            var theme = stored === 'light' || stored === 'dark' ? stored : (prefersDark ? 'dark' : 'light');
+            document.documentElement.setAttribute('data-theme', theme);
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', theme === 'light' ? '#f5f5f7' : '#000000');
+        }());
+    </script>
+    <link rel="stylesheet" href="/cognify/cognify.css">
+    <noscript><style>.cognify-reveal{opacity:1;transform:none}</style></noscript>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "MobileApplication",
+      "@id": "https://hiteshgoyal.me/cognify/#app",
+      "name": "Cognify",
+      "url": "https://hiteshgoyal.me/cognify/",
+      "image": "https://hiteshgoyal.me/cognify/media/og/cognify-og-v2.png",
+      "description": "Play Sudoku, Mastermind, Memorify and Battleship in one free puzzle app. Complete daily missions, climb leagues and unlock new styles.",
+      "author": { "@type": "Person", "name": "Hitesh Goyal", "url": "https://hiteshgoyal.me/" },
+      "creator": { "@type": "Person", "name": "Hitesh Goyal", "url": "https://hiteshgoyal.me/" },
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Android",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "isAccessibleForFree": true,
+      "inLanguage": "en"
+    }
+    </script>
+</head>
+
+<body class="cognify-page cognify-landing">
+    <div class="cognify-shell">
+        <header class="cognify-top">
+            <a class="cognify-top-brand" href="/cognify/" aria-label="Cognify" aria-current="page">
+                <svg class="cognify-brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="210 210 604 604" aria-hidden="true" focusable="false">
+                    <g fill="none" stroke="currentColor" stroke-linecap="butt">
+                        <path d="M 482.732 796.466 A 280 280 0 1 1 767.793 631.886" stroke-width="18" opacity="0.28"/>
+                        <path d="M 488.794 738.784 A 222 222 0 1 1 714.807 608.296" stroke-width="30" opacity="0.58"/>
+                        <path d="M 499.666 635.353 A 118 118 0 1 1 619.798 565.994" stroke-width="112"/>
+                    </g>
+                </svg>
+            </a>
+            <div class="cognify-top-actions">
+                <button type="button" id="cognify-theme-toggle" class="cognify-theme-toggle" aria-label="Switch to dark mode">
+                    <svg class="cognify-theme-icon cognify-theme-icon--sun" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+                        <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.75"/>
+                        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M12 2.25v2.25M12 19.5v2.25M4.22 4.22l1.59 1.59M18.19 18.19l1.59 1.59M2.25 12h2.25M19.5 12h2.25M4.22 19.78l1.59-1.59M18.19 5.81l1.59-1.59"/>
+                    </svg>
+                    <svg class="cognify-theme-icon cognify-theme-icon--moon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+                        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M20.25 14.48A7.75 7.75 0 0 1 9.52 3.75 7.25 7.25 0 1 0 20.25 14.48z"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <main>
+            <section class="cognify-stage cognify-hero" aria-label="Introduction">
+                <div class="cognify-hero-lockup cognify-reveal">
+                    <svg class="cognify-wordmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 522" role="img" aria-label="Cognify">
+                        <g transform="translate(10, 26)">
+                            <g transform="rotate(-60 216.6 229.6)">
+                                <g fill="none" stroke="currentColor" stroke-linecap="butt">
+                                    <path d="M 196.591 420.461 A 192 192 0 1 1 392.087 307.61" stroke-width="12" opacity="0.28"/>
+                                    <path d="M 200.698 380.753 A 152 152 0 1 1 355.485 291.332" stroke-width="20" opacity="0.58"/>
+                                    <path d="M 207.999 310.247 A 81 81 0 1 1 290.451 262.876" stroke-width="78"/>
+                                </g>
+                            </g>
+                        </g>
+                        <text x="348" y="316" fill="currentColor" font-family="Avenir Next, Segoe UI, Helvetica Neue, Helvetica, sans-serif" font-size="224" font-weight="800" letter-spacing="-4">ognify</text>
+                    </svg>
+                </div>
+                <h1 class="cognify-display cognify-reveal">Lost in Focus</h1>
+                <p class="cognify-lede cognify-reveal">Classic puzzles to keep you thinking.</p>
+
+                <div class="cognify-game-wrap cognify-reveal">
+                    <p class="cognify-sr-only">Sudoku, Mastermind, Memorify, and Battleship.</p>
+                    <button type="button" class="cognify-game-rotator" id="cognify-game-rotator" aria-hidden="true" tabindex="-1">
+                        <span class="cognify-game-stage" id="cognify-game-stage" aria-hidden="true"></span>
+                    </button>
+                    <ul class="cognify-game-static" aria-hidden="true"></ul>
+                </div>
+
+                <div class="cognify-badges cognify-reveal" aria-label="Store availability">
+                    <span class="cognify-badge" role="img" aria-label="Coming soon on Google Play">
+                        <svg class="cognify-badge-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path fill="currentColor" d="M3 20.5V3.5C3 2.91 3.34 2.39 3.84 2.15L13.69 12L3.84 21.85C3.34 21.61 3 21.09 3 20.5ZM16.81 15.12L6.05 21.34L14.54 12.85L16.81 15.12ZM20.16 10.81C20.5 11.08 20.75 11.5 20.75 12C20.75 12.5 20.53 12.9 20.18 13.18L17.89 14.5L15.39 12L17.89 9.5L20.16 10.81ZM6.05 2.66L16.81 8.88L14.54 11.15L6.05 2.66Z"/>
+                        </svg>
+                        <span class="cognify-badge-text">
+                            <span class="cognify-badge-kicker">Coming soon</span>
+                            <span class="cognify-badge-store">Google Play</span>
+                        </span>
+                    </span>
+                    <span class="cognify-badge" role="img" aria-label="Coming soon on the App Store">
+                        <svg class="cognify-badge-mark cognify-badge-mark--apple" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path fill="currentColor" d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
+                        </svg>
+                        <span class="cognify-badge-text">
+                            <span class="cognify-badge-kicker">Coming soon</span>
+                            <span class="cognify-badge-store">App Store</span>
+                        </span>
+                    </span>
+                </div>
+            </section>
+
+            <section class="cognify-stage cognify-screens-section" aria-labelledby="cognify-screens-title">
+                <div class="cognify-screens-intro cognify-reveal">
+                    <p class="cognify-kicker">Screens</p>
+                    <h2 id="cognify-screens-title" class="cognify-title">A closer look.</h2>
+                </div>
+
+                <div class="cognify-carousel cognify-screens-carousel cognify-reveal" role="region" aria-roledescription="carousel" aria-label="App screens">
+                    <div class="cognify-carousel-stage">
+                        <div class="cognify-carousel-track" id="cognify-screens-track">
+                            <div class="cognify-carousel-strip" id="cognify-screens-strip"></div>
+                        </div>
+                    </div>
+                    <div class="cognify-carousel-controls">
+                        <button type="button" class="cognify-carousel-nav cognify-carousel-nav--prev" id="cognify-screens-prev" aria-label="Previous screen">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                        <div class="cognify-carousel-dots" id="cognify-screens-dots"></div>
+                        <button type="button" class="cognify-carousel-nav cognify-carousel-nav--next" id="cognify-screens-next" aria-label="Next screen">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                        <button type="button" class="cognify-carousel-nav cognify-carousel-toggle" id="cognify-screens-toggle" aria-label="Pause slideshow" aria-pressed="false">
+                            <svg class="cognify-carousel-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7V5zm6.5 0H17v14h-3.5V5z"/></svg>
+                            <svg class="cognify-carousel-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5-11-6.5z"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="cognify-stage cognify-stage--band cognify-privacy-strip" aria-labelledby="cognify-privacy-strip-title">
+                <div class="cognify-privacy-intro cognify-reveal">
+                    <p class="cognify-kicker">Privacy</p>
+                    <h2 id="cognify-privacy-strip-title" class="cognify-title">Built with care for your data.</h2>
+                </div>
+                <ul class="cognify-privacy-grid cognify-reveal">
+                    <li>
+                        <p><strong>Built for our youngest players.</strong> Younger players keep their birthday and game progress on their device. No account is required, and any ads shown are age-appropriate and non-personalised.</p>
+                    </li>
+                    <li>
+                        <p><strong>Enjoy the puzzles without signing in.</strong> You can jump straight into playing without sharing an email, and sign in only if you want cross-device sync or account features.</p>
+                    </li>
+                    <li>
+                        <p><strong>Only what the game needs.</strong> We keep permissions minimal, so Cognify runs without access to your contacts, camera, microphone, or precise location.</p>
+                    </li>
+                    <li>
+                        <p><strong>Protected from device to cloud.</strong> Account and save data are encrypted in transit and protected in storage, and you control your account data.</p>
+                    </li>
+                </ul>
+                <p class="cognify-privacy-link-wrap cognify-reveal">
+                    <a class="cognify-privacy-link" href="/cognify/privacy/">Privacy policy</a>
+                </p>
+            </section>
+
+            <footer class="cognify-stage cognify-stage--footer cognify-footer">
+                <nav class="cognify-footer-nav" aria-label="Legal">
+                    <a href="/cognify/privacy/">Privacy</a>
+                    <a href="/cognify/terms/">Terms</a>
+                    <a href="/cognify/recover-account/">Recover an account</a>
+                    <a href="/cognify/delete-account/">Delete an account</a>
+                </nav>
+            </footer>
+        </main>
+    </div>
+
+    <div class="cognify-lightbox" id="cognify-lightbox" hidden data-lenis-prevent>
+        <button type="button" class="cognify-lightbox-backdrop" id="cognify-lightbox-backdrop" aria-label="Close preview"></button>
+        <div class="cognify-lightbox-dialog" role="dialog" aria-modal="true" aria-labelledby="cognify-lightbox-title" id="cognify-lightbox-dialog" tabindex="-1">
+            <div class="cognify-lightbox-header">
+                <button type="button" class="cognify-lightbox-close" id="cognify-lightbox-close" aria-label="Close">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <div class="cognify-lightbox-stage">
+                <button type="button" class="cognify-lightbox-nav cognify-lightbox-nav--prev" id="cognify-lightbox-prev" aria-label="Previous screen">
+                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><polyline points="15 18 9 12 15 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="cognify-lightbox-copy">
+                    <img class="cognify-lightbox-image" id="cognify-lightbox-image" alt="">
+                    <p class="cognify-lightbox-title" id="cognify-lightbox-title"></p>
+                    <p class="cognify-lightbox-caption" id="cognify-lightbox-caption"></p>
+                </div>
+                <button type="button" class="cognify-lightbox-nav cognify-lightbox-nav--next" id="cognify-lightbox-next" aria-label="Next screen">
+                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><polyline points="9 18 15 12 9 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/cognify/vendor/lenis.min.js" defer></script>
+    <script src="/cognify/cognify.js" defer></script>
+</body>
+
+</html>
