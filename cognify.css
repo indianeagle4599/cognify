@@ -160,6 +160,10 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
     justify-content: space-between;
     gap: 12px;
     padding: 0.85rem 0;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--bg-page);
 }
 
 .cognify-top-brand {
