@@ -800,6 +800,7 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
 
 .cognify-lightbox-dialog {
     position: relative;
+    touch-action: pan-y;
     z-index: 1;
     width: min(480px, 100%);
     max-height: min(92vh, 52rem);
