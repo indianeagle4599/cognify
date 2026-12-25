@@ -1,3 +1,45 @@
+@property --bg-page {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #000000;
+}
+
+@property --bg-elevated {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #000000;
+}
+
+@property --bg-surface {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #000000;
+}
+
+@property --bg-interactive {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #000000;
+}
+
+@property --text-main {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #000000;
+}
+
+@property --text-muted {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #000000;
+}
+
+@property --cognify-shot-bg {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #000000;
+}
+
 /* Cognify standalone. Landing + legal prose pages. */
 
 :root {
@@ -31,6 +73,11 @@
     --cognify-tile-shadow: 0 2px 10px color-mix(in srgb, #000000 42%, transparent);
     --touch: 44px;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spatial: cubic-bezier(0.16, 1, 0.3, 1);
+    --motion: 0.3s;
+    --motion-fast: 160ms;
+    --motion-press: 100ms;
+    --shadow-control: inset 0 1px 0 color-mix(in srgb, #ffffff 12%, transparent), 0 1px 1px color-mix(in srgb, #000000 48%, transparent);
     color-scheme: dark;
 }
 
@@ -113,12 +160,6 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
     justify-content: space-between;
     gap: 12px;
     padding: 0.85rem 0;
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    background: color-mix(in srgb, var(--bg-page) 86%, transparent);
-    backdrop-filter: saturate(1.2) blur(14px);
-    -webkit-backdrop-filter: saturate(1.2) blur(14px);
 }
 
 .cognify-top-brand {
@@ -465,9 +506,16 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
 }
 
 .cognify-screens-carousel.cognify-carousel {
+    display: flex;
+    flex-direction: column;
     width: 100%;
     max-width: min(56rem, 100%);
     margin: 0.5rem auto 0;
+}
+
+.cognify-screens-carousel:focus-visible {
+    outline: 2px solid var(--cognify-accent-text);
+    outline-offset: 6px;
 }
 
 .cognify-carousel-stage {
@@ -475,46 +523,48 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
     width: 100%;
 }
 
-.cognify-screens-carousel .cognify-carousel-stage {
-    mask-image: linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%);
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%);
-}
-
-.cognify-screens-carousel[data-visible-slots="1"] .cognify-carousel-stage {
-    mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
-}
-
 .cognify-carousel-track {
+    overflow: hidden;
     touch-action: pan-y;
-    cursor: grab;
-    user-select: none;
-    -webkit-user-select: none;
+    width: 100%;
 }
 
 .cognify-carousel-track.is-dragging {
     cursor: grabbing;
+    user-select: none;
 }
 
 .cognify-carousel-strip {
     display: flex;
+    width: 100%;
     gap: var(--cognify-carousel-gap);
-    will-change: transform;
-    align-items: flex-start;
+    transition: transform var(--cognify-carousel-duration) var(--ease-spatial);
+}
+
+.cognify-carousel-strip.is-jumping {
+    transition: none;
 }
 
 .cognify-carousel-slide {
-    flex: 0 0 auto;
-    width: var(--cognify-slide-basis, min(280px, 82vw));
-    max-width: 100%;
-    text-align: center;
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
     box-sizing: border-box;
+    text-align: center;
+}
+
+@media (min-width: 640px) {
+    .cognify-carousel-slide {
+        flex-basis: calc((100% - 2 * var(--cognify-carousel-gap)) / 3);
+        width: calc((100% - 2 * var(--cognify-carousel-gap)) / 3);
+    }
 }
 
 .cognify-screen-shot {
+    position: relative;
     display: block;
-    width: 100%;
-    margin: 0;
+    width: fit-content;
+    margin: 0 auto;
     padding: 0;
     border: 0;
     background: transparent;
@@ -534,6 +584,29 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
     border-radius: 22px;
     background: var(--cognify-shot-bg);
     box-shadow: var(--shadow-quiet);
+}
+
+.cognify-screen-shot-light {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+}
+
+.cognify-screen-shot-dark,
+.cognify-screen-shot-light,
+.cognify-lightbox-image,
+.cognify-lightbox-image-alt {
+    transition: opacity var(--motion) var(--ease);
+}
+
+:root[data-theme="light"] .cognify-screen-shot-light,
+:root[data-theme="light"] .cognify-lightbox-image-alt {
+    opacity: 1;
+}
+
+:root[data-theme="light"] .cognify-screen-shot-dark,
+:root[data-theme="light"] .cognify-lightbox-image {
+    opacity: 0;
 }
 
 .cognify-screens-section[data-screens-theme="light"] .cognify-screen-shot img {
@@ -563,7 +636,6 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
     margin-top: 1rem;
 }
 
@@ -573,11 +645,13 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
     justify-content: center;
     width: var(--touch);
     height: var(--touch);
-    border: 1px solid var(--border);
-    border-radius: 50%;
-    background: transparent;
-    color: var(--text-muted);
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-interactive);
+    box-shadow: var(--shadow-control);
+    color: var(--text-main);
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease);
 }
 
 .cognify-carousel-nav svg {
@@ -585,15 +659,22 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
     height: 22px;
 }
 
-.cognify-carousel-nav:hover,
-.cognify-carousel-nav:focus-visible {
-    color: var(--text-main);
-    border-color: var(--border-strong);
+.cognify-carousel-nav:hover {
+    border-color: color-mix(in srgb, var(--text-main) 58%, var(--border));
+    background: color-mix(in srgb, var(--text-main) 8%, var(--bg-interactive));
+    transform: translateY(-1px);
 }
 
-.cognify-carousel-toggle[aria-pressed="true"] .cognify-carousel-icon-pause,
-.cognify-carousel-toggle[aria-pressed="false"] .cognify-carousel-icon-play {
-    display: none;
+.cognify-carousel-nav:active {
+    transform: translateY(1px);
+    transition-duration: var(--motion-press);
+    background: color-mix(in srgb, var(--text-main) 12%, var(--bg-interactive));
+}
+
+.cognify-carousel-nav:focus-visible,
+.cognify-carousel-dot:focus-visible {
+    outline: 2px solid var(--cognify-accent-text);
+    outline-offset: 2px;
 }
 
 @media (max-width: 639px) {
@@ -604,22 +685,86 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
 
 .cognify-carousel-dots {
     display: flex;
+    justify-content: center;
     align-items: center;
-    gap: 8px;
+    gap: 0;
 }
 
 .cognify-carousel-dot {
-    width: 10px;
-    height: 10px;
+    display: inline-flex;
+    flex: 0 0 var(--touch);
+    align-items: center;
+    justify-content: center;
+    width: var(--touch);
+    min-width: var(--touch);
+    height: var(--touch);
     padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--text-muted) 40%, transparent);
+    border: none;
+    background: transparent;
     cursor: pointer;
+    position: relative;
 }
 
-.cognify-carousel-dot.is-active {
-    background: var(--cognify-accent-text);
+.cognify-carousel-dot::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--border);
+    transition: width var(--motion) var(--ease), background var(--motion) var(--ease);
+}
+
+.cognify-carousel-dot.is-active::after {
+    width: 20px;
+    background: var(--text-main);
+}
+
+.cognify-carousel-dot-progress {
+    position: absolute;
+    left: calc(50% - 10px);
+    top: calc(50% - 4px);
+    width: 20px;
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    pointer-events: none;
+    visibility: hidden;
+    z-index: 1;
+    background: color-mix(in srgb, var(--text-main) 16%, transparent);
+}
+
+.cognify-carousel-dot-progress-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--text-main);
+    transform: scaleX(0);
+    transform-origin: left center;
+}
+
+[data-autoplay-progress] .cognify-carousel-dot.is-active::after {
+    background: transparent;
+}
+
+[data-autoplay-progress] .cognify-carousel-dot.is-active .cognify-carousel-dot-progress {
+    visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cognify-carousel-nav:active {
+        transform: none;
+    }
+
+    .cognify-carousel-nav {
+        transition-property: color, background, border-color;
+    }
+
+    .cognify-screen-shot-dark,
+    .cognify-screen-shot-light,
+    .cognify-lightbox-image,
+    .cognify-lightbox-image-alt {
+        transition: none;
+    }
 }
 
 .cognify-lightbox[hidden] {
@@ -726,6 +871,21 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
 
 body.cognify-lightbox-open {
     overflow: hidden;
+}
+
+.cognify-lightbox-frame {
+    position: relative;
+    display: block;
+}
+
+.cognify-lightbox-image-alt {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 16px;
+    opacity: 0;
 }
 
 .cognify-lightbox-image {
@@ -1386,4 +1546,25 @@ body.cognify-page a.cognify-action-btn:focus-visible {
 
 @media (max-width: 699px) {
     .cognify-landing .cognify-stage--band { border-radius: 20px; }
+}
+html.theme-transitioning,
+html.theme-transitioning body,
+html.theme-transitioning body *,
+html.theme-transitioning body *::before,
+html.theme-transitioning body *::after {
+    transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease), border-color var(--motion) var(--ease), fill var(--motion) var(--ease), stroke var(--motion) var(--ease), opacity var(--motion) var(--ease), box-shadow var(--motion) var(--ease);
+}
+
+html.theme-transitioning {
+    transition: --bg-page var(--motion) var(--ease), --bg-elevated var(--motion) var(--ease), --bg-surface var(--motion) var(--ease), --bg-interactive var(--motion) var(--ease), --text-main var(--motion) var(--ease), --text-muted var(--motion) var(--ease), --cognify-shot-bg var(--motion) var(--ease), background-color var(--motion) var(--ease), color var(--motion) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.theme-transitioning,
+    html.theme-transitioning body,
+    html.theme-transitioning body *,
+    html.theme-transitioning body *::before,
+    html.theme-transitioning body *::after {
+        transition: none;
+    }
 }

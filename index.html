@@ -157,10 +157,6 @@
                         <button type="button" class="cognify-carousel-nav cognify-carousel-nav--next" id="cognify-screens-next" aria-label="Next screen">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </button>
-                        <button type="button" class="cognify-carousel-nav cognify-carousel-toggle" id="cognify-screens-toggle" aria-label="Pause slideshow" aria-pressed="false">
-                            <svg class="cognify-carousel-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7V5zm6.5 0H17v14h-3.5V5z"/></svg>
-                            <svg class="cognify-carousel-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5-11-6.5z"/></svg>
-                        </button>
                     </div>
                 </div>
             </section>
@@ -213,7 +209,10 @@
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><polyline points="15 18 9 12 15 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <div class="cognify-lightbox-copy">
-                    <img class="cognify-lightbox-image" id="cognify-lightbox-image" alt="">
+                    <span class="cognify-lightbox-frame">
+                        <img class="cognify-lightbox-image" id="cognify-lightbox-image" alt="" draggable="false">
+                        <img class="cognify-lightbox-image-alt" id="cognify-lightbox-image-alt" alt="" aria-hidden="true" draggable="false">
+                    </span>
                     <p class="cognify-lightbox-title" id="cognify-lightbox-title"></p>
                     <p class="cognify-lightbox-caption" id="cognify-lightbox-caption"></p>
                 </div>

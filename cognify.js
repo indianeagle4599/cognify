@@ -9,6 +9,8 @@
     var GAME_FADE_MS = 400;
     var CAROUSEL_MS = 8400;
     var CAROUSEL_TRANSITION_MS = 820;
+    var CAROUSEL_SWIPE_PX = 48;
+    var CAROUSEL_FLING_VX = 0.5;
 
     var GAMES = [
         { id: 'sudoku', name: 'Sudoku', accent: { light: '#1C478F', dark: '#7AA0FF' } },
@@ -280,7 +282,14 @@
         syncScreenShotSources = fn;
     }
 
+    var themeTransitionTimer = 0;
     function setTheme(theme) {
+        var root = document.documentElement;
+        window.clearTimeout(themeTransitionTimer);
+        if (!prefersReducedMotion()) {
+            root.classList.add('theme-transitioning');
+            themeTransitionTimer = window.setTimeout(function () { root.classList.remove('theme-transitioning'); }, 360);
+        }
         applyTheme(theme);
         try { localStorage.setItem(STORAGE_KEY, theme); } catch (error) {}
     }
@@ -360,428 +369,721 @@
         });
     }
 
-    function buildScreenSlideMarkup(logicalIndex, theme) {
+    var CLONES = 2;
+    var stackUid = 0;
+    var onLightboxToggle = null;
+
+    function visibleSlots() {
+        return (window.innerWidth || document.documentElement.clientWidth) >= 640 ? 3 : 1;
+    }
+
+    function buildScreenSlideMarkup(logicalIndex) {
         var screen = SCREENS[logicalIndex];
-        var payload = screenPayload(screen, theme);
+        var img = function (cls, src, alt) {
+            return '<img class="' + cls + '" src="' + src + '" width="540" height="1200" alt="' + alt + '" loading="lazy" decoding="async" draggable="false">';
+        };
         return ''
             + '<button type="button" class="cognify-screen-shot" data-screen-index="' + logicalIndex + '">'
-            + '<img src="' + payload.src + '" data-src-dark="' + screen.srcDark + '" data-src-light="' + (screen.srcLight || '') + '" width="540" height="1200" alt="' + screen.title + ' screen" loading="lazy" decoding="async">'
+            + img('cognify-screen-shot-dark', screen.srcDark, screen.title + ' screen')
+            + img('cognify-screen-shot-light', screen.srcLight || screen.srcDark, '')
             + '</button>'
             + '<p class="cognify-screen-shot-title">' + screen.title + '</p>'
             + '<p class="cognify-screen-shot-caption">' + screen.caption + '</p>';
     }
 
-    function createScreensCarousel() {
-        var strip = document.getElementById('cognify-screens-strip');
-        var track = document.getElementById('cognify-screens-track');
-        var stage = track ? track.parentElement : null;
-        var dotsRoot = document.getElementById('cognify-screens-dots');
-        var prevBtn = document.getElementById('cognify-screens-prev');
-        var nextBtn = document.getElementById('cognify-screens-next');
-        var toggleBtn = document.getElementById('cognify-screens-toggle');
-        var carousel = document.querySelector('.cognify-screens-carousel');
-        if (!strip || !track || !stage || !dotsRoot || !carousel) return;
+    // Copied from the portfolio carousel (scripts/main.js), adapted for 3 slides per view on wider screens.
+    function createSlideStrip(track, slides, { loop = false, className = 'cognify-carousel-strip' } = {}) {
+        const count = slides.length;
+        const useLoop = loop && count > 1;
+        const strip = document.createElement('div');
+        strip.className = className;
+        if (useLoop) strip.append(...slides.slice(-CLONES).map(s => s.cloneNode(true)), ...slides, ...slides.slice(0, CLONES).map(s => s.cloneNode(true)));
+        else strip.append(...slides);
+        track.replaceChildren(strip);
+        const cards = Array.from(strip.children);
+        let physicalIndex = useLoop ? CLONES : 0;
+        let dragPx = 0;
 
-        var count = SCREENS.length;
-        var reduced = prefersReducedMotion();
-        var userPaused = reduced;
-        var initialLogical = SCREENS.findIndex(function (s) { return s.title === 'Mastermind'; });
-        if (initialLogical < 0) initialLogical = 0;
-        var physicalIndex = count > 1 ? initialLogical + 1 : 0;
-        var inFlightDestPhysicalIndex = physicalIndex;
-        var transitioning = false;
-        var travelGen = 0;
-        var transitionTimer = null;
-        var autoplayTimer = null;
-        var dragPointerId = null;
-        var dragStartX = 0;
-        var dragDelta = 0;
-        var dragging = false;
-        var pointerSession = null;
-        var dragGestureActive = false;
-        var suppressScreenClick = false;
+        const metrics = () => {
+            const width = track.clientWidth;
+            const gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
+            const slots = visibleSlots();
+            const slide = (width - gap * (slots - 1)) / slots;
+            return { width, gap, span: slide + gap, slide };
+        };
 
-        function logicalIndex() {
-            if (count < 1) return 0;
-            return (physicalIndex - 1 + count) % count;
-        }
+        // Centre the active slide; with one slot per view this is the portfolio's -(physicalIndex * span).
+        const restX = () => {
+            const { width, span, slide } = metrics();
+            return width / 2 - slide / 2 - physicalIndex * span;
+        };
 
-        function makeSlide(logical, clone) {
-            var slide = document.createElement('div');
-            slide.className = 'cognify-carousel-slide';
-            slide.setAttribute('data-logical-index', String(logical));
-            if (clone) slide.setAttribute('data-clone', clone);
-            slide.innerHTML = buildScreenSlideMarkup(logical, pageTheme());
-            return slide;
-        }
+        const setTransform = (x, animate, duration = CAROUSEL_TRANSITION_MS) => {
+            strip.classList.toggle('is-jumping', !animate);
+            if (animate) strip.style.transitionDuration = `${duration}ms`;
+            strip.style.transform = `translate3d(${x}px, 0, 0)`;
+            if (!animate) {
+                strip.offsetHeight;
+                strip.classList.remove('is-jumping');
+                strip.style.removeProperty('transition-duration');
+            }
+        };
 
-        function rebuildStrip() {
-            strip.innerHTML = '';
-            if (count < 1) return;
-            if (count === 1) {
-                strip.appendChild(makeSlide(0, ''));
-                physicalIndex = 0;
+        const travelMs = ratio => Math.round(CAROUSEL_TRANSITION_MS * Math.max(0.72, Math.min(1, ratio)));
+
+        const setOffset = animate => {
+            const { width, span } = metrics();
+            if (!width) return;
+            const duration = travelMs(span ? Math.abs(dragPx) / span : 1);
+            dragPx = 0;
+            setTransform(restX(), animate, duration);
+        };
+
+        const syncActive = onActive => {
+            cards.forEach((card, index) => {
+                const active = index === physicalIndex;
+                const offscreen = Math.abs(index - physicalIndex) > Math.ceil((visibleSlots() - 1) / 2);
+                card.setAttribute('aria-hidden', String(offscreen));
+                card.toggleAttribute('inert', offscreen);
+                card.classList.toggle('is-active', active);
+                onActive?.(card, active, index);
+            });
+        };
+
+        return {
+            strip,
+            cards,
+            setOffset,
+            dragBy(dx) {
+                if (!metrics().width) return;
+                dragPx = dx;
+                setTransform(restX() + dx, false);
+            },
+            render(index, direction, animate) {
+                const { width, span } = metrics();
+                if (!width) return false;
+                const targetIndex = (animate && direction) ? physicalIndex + direction : (useLoop ? index + CLONES : index);
+                const remaining = span ? Math.abs(restX() - (targetIndex - physicalIndex) * span - (restX() + dragPx)) / span : 1;
+                if (animate && direction) physicalIndex += direction;
+                else physicalIndex = useLoop ? index + CLONES : index;
+                dragPx = 0;
+                setTransform(restX(), animate, travelMs(remaining));
+                return animate && Boolean(direction);
+            },
+            settle(index, onActive) {
+                if (useLoop) {
+                    if (physicalIndex >= count + CLONES) physicalIndex -= count;
+                    else if (physicalIndex < CLONES) physicalIndex += count;
+                } else {
+                    physicalIndex = index;
+                }
+                setOffset(false);
+                syncActive(onActive);
+            }
+        };
+    }
+
+    function attachCarouselProgressFill(host) {
+        if (!host || host.querySelector(':scope > .cognify-carousel-dot-progress')) return;
+        const progress = document.createElement('span');
+        progress.className = 'cognify-carousel-dot-progress';
+        progress.setAttribute('aria-hidden', 'true');
+        const fill = document.createElement('span');
+        fill.className = 'cognify-carousel-dot-progress-fill';
+        progress.appendChild(fill);
+        host.appendChild(progress);
+    }
+
+    function createCarouselController({
+        root,
+        count,
+        render,
+        settle,
+        previous,
+        next,
+        indicators = [],
+        gestureTarget = root,
+        manualWrap = false,
+        pauseWhenOffscreen = false,
+        ignoreGesture = () => false,
+        ignoreKeyboard = event => Boolean(event.target.closest('video, iframe, input, textarea, select')),
+        onDragChange = () => {},
+        onPointerDelta,
+        onResize,
+        transitionTarget,
+        ariaLabel,
+        shouldHoldAutoplay,
+        onPauseChange
+    }) {
+        if (!root || count < 1 || typeof render !== 'function') return null;
+        root._carouselController?.destroy();
+
+        let activeIndex = 0;
+        let timer = null;
+        let transitionTimer = null;
+        let clickTimer = null;
+        let travelGen = 0;
+        let transitioning = false;
+        let pointerActive = false;
+        let pointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let lastX = 0;
+        let lastTime = 0;
+        let velocity = 0;
+        let captureTarget = null;
+        let suppressClick = false;
+        let remainingMs = CAROUSEL_MS;
+        let runningSince = 0;
+        let progressAnimation = null;
+        const PAUSE = { hover: 1, pointer: 2, focus: 4, hidden: 8, offscreen: 16, lightbox: 32 };
+        let pauseFlags = (pauseWhenOffscreen ? PAUSE.offscreen : 0) | (document.hidden ? PAUSE.hidden : 0);
+        const abortController = new AbortController();
+        const listenerOptions = { signal: abortController.signal };
+        const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const holdingAutoplay = () => typeof shouldHoldAutoplay === 'function' && shouldHoldAutoplay(activeIndex);
+        const pauseReasons = () => ({
+            hover: Boolean(pauseFlags & PAUSE.hover),
+            pointer: Boolean(pauseFlags & PAUSE.pointer),
+            focus: Boolean(pauseFlags & PAUSE.focus),
+            hidden: Boolean(pauseFlags & PAUSE.hidden),
+            offscreen: Boolean(pauseFlags & PAUSE.offscreen)
+        });
+        indicators.forEach(attachCarouselProgressFill);
+
+        const clearTimer = () => {
+            if (timer !== null) window.clearTimeout(timer);
+            timer = null;
+        };
+        const remainingNow = () => {
+            if (runningSince === 0) return remainingMs;
+            return Math.max(0, remainingMs - (performance.now() - runningSince));
+        };
+        const progressFill = (indicator) => indicator?.querySelector(':scope > .cognify-carousel-dot-progress > .cognify-carousel-dot-progress-fill');
+        const stopProgressAnimation = () => {
+            if (!progressAnimation) return;
+            const target = progressAnimation.effect?.target;
+            progressAnimation.cancel();
+            progressAnimation = null;
+            target?.style.removeProperty('transform');
+        };
+        const rootReady = () => root.isConnected && !root.closest('[hidden]') && root.getBoundingClientRect().width > 0;
+        const syncProgress = (playing) => {
+            const showTrack = count > 1 && !prefersReducedMotion() && !holdingAutoplay();
+            if (showTrack) root.setAttribute('data-autoplay-progress', '');
+            else root.removeAttribute('data-autoplay-progress');
+            const activeFill = progressFill(indicators[activeIndex]);
+            indicators.forEach((indicator, index) => {
+                const fill = progressFill(indicator);
+                if (!fill || index === activeIndex) return;
+                fill.getAnimations().forEach(animation => animation.cancel());
+                fill.style.transform = 'scaleX(0)';
+            });
+            if (!showTrack || !activeFill?.isConnected || !rootReady()) {
+                stopProgressAnimation();
+                if (activeFill) activeFill.style.transform = 'scaleX(0)';
                 return;
             }
-            strip.appendChild(makeSlide(count - 1, 'tail'));
-            for (var i = 0; i < count; i++) strip.appendChild(makeSlide(i, ''));
-            strip.appendChild(makeSlide(0, 'head'));
-            physicalIndex = initialLogical + 1;
-            inFlightDestPhysicalIndex = physicalIndex;
-        }
-
-        dotsRoot.innerHTML = '';
-        SCREENS.forEach(function (screen, index) {
-            var dot = document.createElement('button');
-            dot.type = 'button';
-            dot.className = 'cognify-carousel-dot' + (index === initialLogical ? ' is-active' : '');
-            dot.setAttribute('aria-label', 'Go to ' + screen.title + ' screen');
-            dot.setAttribute('data-index', String(index));
-            dotsRoot.appendChild(dot);
-        });
-
-        function gap() {
-            var value = parseFloat(getComputedStyle(strip).gap);
-            return Number.isFinite(value) ? value : 18;
-        }
-
-        function visibleSlots() {
-            var width = window.innerWidth || stage.getBoundingClientRect().width;
-            if (width >= 1024) return 3;
-            if (width >= 640) return 2;
-            return 1;
-        }
-
-        function slideBasisWidth() {
-            var slots = visibleSlots();
-            var stageWidth = stage.getBoundingClientRect().width;
-            var gutter = gap();
-            if (slots <= 1) return Math.min(280, stageWidth * 0.82);
-            return (stageWidth - gutter * (slots - 1)) / slots;
-        }
-
-        function step() {
-            return slideBasisWidth() + gap();
-        }
-
-        function applySlideMetrics() {
-            var basis = slideBasisWidth();
-            strip.style.setProperty('--cognify-slide-basis', basis + 'px');
-            carousel.setAttribute('data-visible-slots', String(visibleSlots()));
-        }
-
-        function centerOffset() {
-            var slots = visibleSlots();
-            var stageWidth = stage.getBoundingClientRect().width;
-            var slideWidth = slideBasisWidth();
-            var stride = step();
-            if (slots <= 1) {
-                return stageWidth / 2 - slideWidth / 2 - physicalIndex * stride;
+            const elapsed = Math.min(CAROUSEL_MS, Math.max(0, CAROUSEL_MS - remainingNow()));
+            if (progressAnimation && progressAnimation.effect?.target !== activeFill) stopProgressAnimation();
+            if (!progressAnimation) {
+                activeFill.style.removeProperty('transform');
+                progressAnimation = activeFill.animate(
+                    [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+                    { duration: CAROUSEL_MS, easing: 'linear', fill: 'forwards' }
+                );
+                progressAnimation.pause();
             }
-            var windowWidth = slots * slideWidth + (slots - 1) * gap();
-            var inset = (stageWidth - windowWidth) / 2;
-            var half = Math.floor(slots / 2);
-            var anchor = physicalIndex - half;
-            return inset - anchor * stride;
-        }
-
-        function updateDots() {
-            var logical = count === 1 ? 0 : logicalIndex();
-            dotsRoot.querySelectorAll('.cognify-carousel-dot').forEach(function (dot, i) {
-                dot.classList.toggle('is-active', i === logical);
-            });
-            carousel.setAttribute('aria-label', 'App screens, slide ' + (logical + 1) + ' of ' + count);
-        }
-
-        function travelMs(ratio) {
-            return Math.round(CAROUSEL_TRANSITION_MS * Math.max(0.72, Math.min(1, ratio || 1)));
-        }
-
-        function currentTranslateX() {
-            var t = getComputedStyle(strip).transform;
-            if (!t || t === 'none') return centerOffset();
-            try {
-                return new DOMMatrixReadOnly(t).m41;
-            } catch (error) {
-                return centerOffset();
+            progressAnimation.currentTime = elapsed;
+            if (playing) progressAnimation.play();
+            else progressAnimation.pause();
+        };
+        const pauseCycle = () => {
+            remainingMs = remainingNow();
+            runningSince = 0;
+            clearTimer();
+            syncProgress(false);
+        };
+        const focusPausesAutoplay = () => {
+            const active = document.activeElement;
+            if (!active || !root.contains(active)) return false;
+            if (active.closest('.cognify-carousel-controls')) return false;
+            return true;
+        };
+        const hoverPauseFrom = node => {
+            const element = node && node.nodeType === 1 ? node : node?.parentElement;
+            return Boolean(element?.closest?.('.cognify-carousel-slide') && root.contains(element));
+        };
+        const canAutoplay = () => count > 1 && !prefersReducedMotion() && pauseFlags === 0 && !holdingAutoplay();
+        const applyPause = (flag, on) => {
+            const next = on ? pauseFlags | flag : pauseFlags & ~flag;
+            if (next === pauseFlags) {
+                if (!on && canAutoplay() && timer === null) start();
+                return;
             }
-        }
-
-        function clearTravelTimer() {
-            if (transitionTimer) {
-                window.clearTimeout(transitionTimer);
-                transitionTimer = null;
-            }
-        }
-
-        function finishTransition(gen) {
+            pauseFlags = next;
+            onPauseChange?.(pauseReasons());
+            if (canAutoplay()) start();
+            else pauseCycle();
+        };
+        const clearTravelTimer = () => {
+            if (transitionTimer !== null) window.clearTimeout(transitionTimer);
+            transitionTimer = null;
+        };
+        const finishTransition = (gen = travelGen) => {
             if (gen !== travelGen) return;
             clearTravelTimer();
             if (!transitioning) return;
-            settleLoop();
             transitioning = false;
-        }
-
-        function snapCompleteInFlight() {
+            root.removeAttribute('aria-busy');
+            settle?.(activeIndex);
+            if (canAutoplay() && timer === null) start();
+        };
+        const finishActiveTransition = () => {
             if (!transitioning) return false;
             travelGen += 1;
             clearTravelTimer();
-            physicalIndex = inFlightDestPhysicalIndex;
-            settleLoop();
-            strip.style.transition = 'none';
-            var snappedX = centerOffset();
-            strip.style.transform = 'translate3d(' + snappedX + 'px, 0, 0)';
-            void strip.offsetWidth;
-            strip.style.transition = '';
             transitioning = false;
-            updateDots();
+            settle?.(activeIndex);
             return true;
-        }
-
-        function applyTransform(immediate, durationMs) {
-            var x = centerOffset() + (dragging ? dragDelta : 0);
-            var ms = durationMs != null ? durationMs : CAROUSEL_TRANSITION_MS;
-            strip.style.transition = immediate || reduced || dragging ? 'none' : 'transform ' + (ms / 1000) + 's var(--ease)';
-            strip.style.transform = 'translate3d(' + x + 'px, 0, 0)';
-            updateDots();
-        }
-
-        function settleLoop() {
-            if (count < 2) return;
-            if (physicalIndex === 0) {
-                physicalIndex = count;
-                applyTransform(true);
-            } else if (physicalIndex === count + 1) {
-                physicalIndex = 1;
-                applyTransform(true);
-            }
-        }
-
-        function animateSlide(manual) {
-            if (count < 2) return;
-            if (transitioning) {
-                if (!manual) return;
-                snapCompleteInFlight();
-            }
-            inFlightDestPhysicalIndex = physicalIndex;
-            var stride = step();
-            var fromX = dragging ? centerOffset() + dragDelta : currentTranslateX();
-            var targetX = centerOffset();
-            var ratio = stride ? Math.abs(targetX - fromX) / stride : 1;
-            var duration = manual
-                ? Math.round(CAROUSEL_TRANSITION_MS * 0.86)
-                : travelMs(ratio);
-            if (reduced) {
-                applyTransform(true);
-                settleLoop();
-                transitioning = false;
-                inFlightDestPhysicalIndex = physicalIndex;
+        };
+        const markTravel = () => {
+            transitioning = true;
+            root.setAttribute('aria-busy', 'true');
+            const gen = ++travelGen;
+            clearTravelTimer();
+            transitionTimer = window.setTimeout(() => finishTransition(gen), CAROUSEL_TRANSITION_MS + 80);
+        };
+        const syncControls = () => {
+            if (previous) previous.disabled = !manualWrap && activeIndex === 0;
+            if (next) next.disabled = !manualWrap && activeIndex === count - 1;
+            indicators.forEach((indicator, index) => {
+                const active = index === activeIndex;
+                indicator.classList.toggle('is-active', active);
+                indicator.setAttribute('aria-current', String(active));
+            });
+            if (ariaLabel) root.setAttribute('aria-label', ariaLabel(activeIndex, count));
+        };
+        const normalizeIndex = (index, wrap) => {
+            if (wrap) return (index + count) % count;
+            return Math.max(0, Math.min(index, count - 1));
+        };
+        const start = () => {
+            if (timer !== null) remainingMs = remainingNow();
+            runningSince = 0;
+            clearTimer();
+            if (!canAutoplay()) {
+                syncProgress(false);
                 return;
             }
-            transitioning = true;
-            var gen = ++travelGen;
-            applyTransform(false, duration);
-            clearTravelTimer();
-            transitionTimer = window.setTimeout(function () {
-                finishTransition(gen);
-            }, duration + 80);
+            runningSince = performance.now();
+            const delay = remainingMs;
+            timer = window.setTimeout(() => {
+                timer = null;
+                runningSince = 0;
+                if (!canAutoplay()) {
+                    remainingMs = CAROUSEL_MS;
+                    syncProgress(false);
+                    return;
+                }
+                remainingMs = CAROUSEL_MS;
+                moveTo(activeIndex + 1, { direction: 1, wrap: true });
+            }, delay);
+            syncProgress(true);
+        };
+        const moveTo = (index, { direction, manual = false, wrap = manualWrap } = {}) => {
+            if (count < 2) return false;
+            if (transitioning) {
+                if (!manual) return false;
+                finishActiveTransition();
+            }
+            const nextIndex = normalizeIndex(index, wrap);
+            if (nextIndex === activeIndex) {
+                root.removeAttribute('aria-busy');
+                if (manual) start();
+                return false;
+            }
+            remainingMs = CAROUSEL_MS;
+            runningSince = 0;
+            clearTimer();
+            stopProgressAnimation();
+            const movement = direction || nextIndex - activeIndex;
+            activeIndex = nextIndex;
+            const animated = !prefersReducedMotion() && Boolean(movement);
+            const rendered = render(activeIndex, movement, animated);
+            const shouldTravel = animated && rendered !== false;
+            syncControls();
+            syncProgress(false);
+            if (shouldTravel) markTravel();
+            else {
+                root.removeAttribute('aria-busy');
+                settle?.(activeIndex);
+                if (canAutoplay() && timer === null) start();
+            }
+            if (manual) start();
+            return true;
+        };
+        const moveBy = (delta, manual = true) => moveTo(activeIndex + delta, {
+            direction: delta,
+            manual
+        });
+
+        previous?.addEventListener('click', () => moveBy(-1), listenerOptions);
+        next?.addEventListener('click', () => moveBy(1), listenerOptions);
+        indicators.forEach((indicator, index) => {
+            indicator.addEventListener('click', () => moveTo(index, { manual: true }), listenerOptions);
+        });
+        root.addEventListener('keydown', event => {
+            if (ignoreKeyboard(event)) return;
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            if (event.key === 'ArrowLeft' && (manualWrap || activeIndex > 0 || transitioning)) {
+                event.preventDefault();
+                moveBy(-1);
+            }
+            if (event.key === 'ArrowRight' && (manualWrap || activeIndex < count - 1 || transitioning)) {
+                event.preventDefault();
+                moveBy(1);
+            }
+        }, listenerOptions);
+        root.addEventListener('pointerover', event => {
+            if (event.pointerType === 'touch') return;
+            if (hoverPauseFrom(event.target) && !hoverPauseFrom(event.relatedTarget)) {
+                applyPause(PAUSE.hover, true);
+            }
+        }, listenerOptions);
+        root.addEventListener('pointerout', event => {
+            if (event.pointerType === 'touch') return;
+            if (hoverPauseFrom(event.target) && !hoverPauseFrom(event.relatedTarget)) {
+                applyPause(PAUSE.hover, false);
+            }
+        }, listenerOptions);
+        const syncFocusPause = () => applyPause(PAUSE.focus, focusPausesAutoplay());
+        root.addEventListener('focusin', syncFocusPause, listenerOptions);
+        root.addEventListener('focus', syncFocusPause, listenerOptions);
+        root.addEventListener('focusout', syncFocusPause, listenerOptions);
+
+        if (gestureTarget) {
+            const finishPointer = (event, navigate) => {
+                if (event.pointerId !== pointerId) return;
+                const dx = event.clientX - startX;
+                const dy = event.clientY - startY;
+                if (event.timeStamp - lastTime > 80) velocity = 0;
+                const alongX = Math.abs(dx) >= Math.abs(dy) || (Math.abs(dx) < 8 && Math.abs(velocity) > CAROUSEL_FLING_VX);
+                const flung = Math.abs(velocity) > CAROUSEL_FLING_VX;
+                const swiped = navigate && alongX && (Math.abs(dx) > CAROUSEL_SWIPE_PX || flung);
+                const signed = flung && Math.abs(dx) <= CAROUSEL_SWIPE_PX ? velocity : dx;
+                const delta = signed < 0 ? 1 : -1;
+                if (captureTarget?.hasPointerCapture(pointerId)) captureTarget.releasePointerCapture(pointerId);
+                pointerId = null;
+                captureTarget = null;
+                pointerActive = false;
+                onDragChange(false);
+                if (swiped && moveBy(delta)) {
+                    suppressClick = true;
+                    if (clickTimer !== null) window.clearTimeout(clickTimer);
+                    clickTimer = window.setTimeout(() => {
+                        suppressClick = false;
+                        clickTimer = null;
+                    }, CAROUSEL_TRANSITION_MS + 80);
+                    applyPause(PAUSE.pointer, false);
+                    return;
+                }
+                if (Math.abs(dx) > 6) {
+                    onPointerDelta?.(0, true);
+                    markTravel();
+                }
+                applyPause(PAUSE.pointer, false);
+            };
+            gestureTarget.addEventListener('pointerdown', event => {
+                if (!event.isPrimary || event.button !== 0 || pointerId !== null || ignoreGesture(event)) return;
+                if (transitioning) finishActiveTransition();
+                root.removeAttribute('aria-busy');
+                pointerActive = true;
+                applyPause(PAUSE.pointer, true);
+                suppressClick = false;
+                pointerId = event.pointerId;
+                startX = event.clientX;
+                startY = event.clientY;
+                lastX = event.clientX;
+                lastTime = event.timeStamp;
+                velocity = 0;
+                captureTarget = event.target.closest?.('a, button') || gestureTarget;
+                captureTarget.setPointerCapture(pointerId);
+            }, listenerOptions);
+            gestureTarget.addEventListener('pointermove', event => {
+                if (event.pointerId !== pointerId || transitioning) return;
+                const dx = event.clientX - startX;
+                const dy = event.clientY - startY;
+                const elapsed = event.timeStamp - lastTime;
+                if (elapsed >= 8) velocity = (event.clientX - lastX) / elapsed;
+                lastX = event.clientX;
+                lastTime = event.timeStamp;
+                if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+                    onDragChange(true);
+                    onPointerDelta?.(dx, false);
+                    if (event.cancelable) event.preventDefault();
+                }
+            }, listenerOptions);
+            gestureTarget.addEventListener('pointerup', event => finishPointer(event, true), listenerOptions);
+            gestureTarget.addEventListener('pointercancel', event => finishPointer(event, false), listenerOptions);
+            gestureTarget.addEventListener('dragstart', event => event.preventDefault(), listenerOptions);
+            gestureTarget.addEventListener('click', event => {
+                if (!suppressClick) return;
+                suppressClick = false;
+                event.preventDefault();
+                event.stopPropagation();
+            }, { ...listenerOptions, capture: true });
         }
 
-        function movePhysical(delta, manual) {
-            if (count < 2) return;
-            if (transitioning && manual) snapCompleteInFlight();
-            physicalIndex += delta;
-            animateSlide(manual);
-        }
-
-        function goToLogical(target, manual) {
-            if (count < 2) return;
-            if (transitioning && manual) snapCompleteInFlight();
-            var normalized = ((target % count) + count) % count;
-            if (normalized === logicalIndex() && !transitioning) return;
-            physicalIndex = normalized + 1;
-            animateSlide(manual);
-        }
-
-        function onTransitionEnd(event) {
-            if (event.target !== strip || event.propertyName !== 'transform') return;
-            finishTransition(travelGen);
-        }
-
-        function stopAutoplay() {
-            if (autoplayTimer) {
-                window.clearInterval(autoplayTimer);
-                autoplayTimer = null;
+        document.addEventListener('visibilitychange', () => applyPause(PAUSE.hidden, document.hidden), listenerOptions);
+        motionQuery.addEventListener('change', () => {
+            remainingMs = CAROUSEL_MS;
+            runningSince = 0;
+            start();
+        }, listenerOptions);
+        const relayout = () => {
+            if (!transitioning && typeof onResize === 'function') onResize();
+            if (canAutoplay() && timer === null) start();
+            else syncProgress(timer !== null);
+        };
+        if (typeof onResize === 'function') {
+            window.addEventListener('resize', relayout, listenerOptions);
+            if (typeof ResizeObserver === 'function') {
+                const resizeTarget = gestureTarget || root;
+                if (resizeTarget) {
+                    const resizeObserver = new ResizeObserver(relayout);
+                    resizeObserver.observe(resizeTarget);
+                    abortController.signal.addEventListener('abort', () => resizeObserver.disconnect(), { once: true });
+                }
             }
         }
-
-        function updateToggleButton() {
-            if (!toggleBtn) return;
-            toggleBtn.setAttribute('aria-pressed', userPaused ? 'true' : 'false');
-            toggleBtn.setAttribute('aria-label', userPaused ? 'Play slideshow' : 'Pause slideshow');
+        if (transitionTarget) {
+            transitionTarget.addEventListener('transitionend', event => {
+                if (event.target === transitionTarget && event.propertyName === 'transform') finishTransition(travelGen);
+            }, listenerOptions);
         }
-
-        function restartAutoplay() {
-            if (userPaused || count < 2) return;
-            stopAutoplay();
-            autoplayTimer = window.setInterval(function () {
-                if (dragging || transitioning) return;
-                movePhysical(1, false);
-            }, CAROUSEL_MS);
-        }
-
-        rebuildStrip();
-        applySlideMetrics();
-        applyTransform(true);
-        strip.addEventListener('transitionend', onTransitionEnd);
-
-        bindScreenShotSync(function (theme) {
-            strip.querySelectorAll('.cognify-carousel-slide img').forEach(function (img) {
-                var dark = img.getAttribute('data-src-dark') || '';
-                var light = img.getAttribute('data-src-light') || '';
-                var pick = theme === 'light' && light ? light : dark;
-                if (pick && img.getAttribute('src') !== pick) img.setAttribute('src', pick);
+        let observer = null;
+        if (pauseWhenOffscreen && 'IntersectionObserver' in window) {
+            observer = new IntersectionObserver(entries => {
+                applyPause(PAUSE.offscreen, !entries.some(entry => entry.isIntersecting));
             });
+            observer.observe(root);
+        } else {
+            pauseFlags &= ~PAUSE.offscreen;
+        }
+
+        render(activeIndex, 0, false);
+        syncControls();
+        settle?.(activeIndex);
+        start();
+
+        const api = {
+            finishTransition,
+            finishActiveTransition,
+            getIndex: () => activeIndex,
+            isBusy: () => transitioning,
+            goTo: (index, direction) => moveTo(index, { direction, manual: true }),
+            isAutoplaying: () => timer !== null,
+            remainingMs: remainingNow,
+            progressTime: () => progressAnimation?.currentTime ?? null,
+            pauseReasons,
+            setPaused: (on) => applyPause(PAUSE.lightbox, on),
+            relayout,
+            restart: start,
+            destroy() {
+                if (root._carouselController === api) delete root._carouselController;
+                travelGen += 1;
+                transitioning = false;
+                pauseCycle();
+                clearTravelTimer();
+                if (clickTimer !== null) window.clearTimeout(clickTimer);
+                observer?.disconnect();
+                abortController.abort();
+                stopProgressAnimation();
+                root.querySelectorAll('video').forEach(video => video.pause());
+                root.removeAttribute('data-autoplay-progress');
+                root.removeAttribute('aria-busy');
+            }
+        };
+        root._carouselController = api;
+        onPauseChange?.(pauseReasons());
+        return api;
+    }
+
+    function createCarouselSlide(content, index, count) {
+        const slide = document.createElement('div');
+        slide.className = 'cognify-carousel-slide';
+        slide.setAttribute('role', 'group');
+        slide.setAttribute('aria-roledescription', 'slide');
+        slide.setAttribute('aria-label', `${index + 1} of ${count}`);
+        slide.append(content);
+        return slide;
+    }
+
+    function createCarouselView({
+        root,
+        slides,
+        loop = slides.length > 1,
+        pauseWhenOffscreen = true,
+        ignoreGesture,
+        onDragChange,
+        ariaLabel,
+        onRender,
+        onSettle,
+        shouldHoldAutoplay,
+        onPauseChange,
+        previousLabel = 'Previous slide',
+        nextLabel = 'Next slide',
+        indicatorLabel = (index, count) => `Go to slide ${index + 1} of ${count}`
+    }) {
+        if (!root) return null;
+        const count = slides.length;
+        root.classList.add('cognify-carousel');
+        root.setAttribute('role', 'region');
+        root.setAttribute('aria-roledescription', 'carousel');
+
+        let track = root.querySelector('.cognify-carousel-track');
+        let stage = track?.closest('.cognify-carousel-stage') || root.querySelector(':scope > .cognify-carousel-stage');
+        if (!stage) {
+            stage = document.createElement('div');
+            stage.className = 'cognify-carousel-stage';
+            if (track) {
+                track.parentNode.insertBefore(stage, track);
+                stage.append(track);
+            } else {
+                track = document.createElement('div');
+                track.className = 'cognify-carousel-track';
+                track.id = `carousel-track-${++stackUid}`;
+                stage.append(track);
+                root.prepend(stage);
+            }
+        } else if (!track) {
+            track = document.createElement('div');
+            track.className = 'cognify-carousel-track';
+            track.id = `carousel-track-${++stackUid}`;
+            stage.append(track);
+        }
+        track.classList.add('cognify-carousel-track');
+        if (!track.id) track.id = `carousel-track-${++stackUid}`;
+
+        let controls = root.querySelector(':scope > .cognify-carousel-controls');
+        if (count < 2) {
+            root._carouselController?.destroy();
+            if (controls) controls.hidden = true;
+            root.removeAttribute('tabindex');
+            track.replaceChildren(...(count ? [createCarouselSlide(slides[0], 0, 1)] : []));
+            return { root, track, stage, motion: null, controls };
+        }
+
+        if (!controls) {
+            controls = document.createElement('div');
+            controls.className = 'cognify-carousel-controls';
+            const previousBtn = document.createElement('button');
+            previousBtn.type = 'button';
+            previousBtn.className = 'cognify-carousel-nav cognify-carousel-nav--prev';
+            previousBtn.setAttribute('aria-label', previousLabel);
+            previousBtn.setAttribute('aria-controls', track.id);
+            previousBtn.innerHTML = CAROUSEL_NAV_PREV_HTML;
+            const dotsWrap = document.createElement('div');
+            dotsWrap.className = 'cognify-carousel-dots';
+            const nextBtn = document.createElement('button');
+            nextBtn.type = 'button';
+            nextBtn.className = 'cognify-carousel-nav cognify-carousel-nav--next';
+            nextBtn.setAttribute('aria-label', nextLabel);
+            nextBtn.setAttribute('aria-controls', track.id);
+            nextBtn.innerHTML = CAROUSEL_NAV_NEXT_HTML;
+            controls.append(previousBtn, dotsWrap, nextBtn);
+            if (stage.parentElement === root) stage.after(controls);
+            else root.append(controls);
+        }
+        controls.hidden = false;
+        const previous = controls.querySelector('.cognify-carousel-nav--prev');
+        const next = controls.querySelector('.cognify-carousel-nav--next');
+        const dots = controls.querySelector('.cognify-carousel-dots');
+        if (dots) {
+            dots.replaceChildren();
+            slides.forEach((_, index) => {
+                const dot = document.createElement('button');
+                dot.type = 'button';
+                dot.className = 'cognify-carousel-dot';
+                dot.setAttribute('aria-label', indicatorLabel(index, count));
+                if (track.id) dot.setAttribute('aria-controls', track.id);
+                dots.appendChild(dot);
+            });
+        }
+
+        root.tabIndex = 0;
+        const motion = createSlideStrip(track, slides.map((slide, index) => createCarouselSlide(slide, index, count)), {
+            loop
+        });
+        track.querySelectorAll('a, img').forEach(element => {
+            element.draggable = false;
+        });
+        createCarouselController({
+            root,
+            count,
+            previous,
+            next,
+            indicators: dots ? Array.from(dots.querySelectorAll('.cognify-carousel-dot')) : [],
+            gestureTarget: track,
+            manualWrap: loop,
+            pauseWhenOffscreen,
+            ignoreGesture,
+            onDragChange: dragging => {
+                track.classList.toggle('is-dragging', dragging);
+                onDragChange?.(dragging);
+            },
+            onPointerDelta: (dx, animate) => {
+                if (animate) motion.setOffset(true);
+                else motion.dragBy(dx);
+            },
+            transitionTarget: motion.strip,
+            onResize: () => motion.setOffset(false),
+            ariaLabel,
+            shouldHoldAutoplay,
+            onPauseChange,
+            render(index, direction, animate) {
+                onRender?.(index, direction, animate);
+                return motion.render(index, direction, animate);
+            },
+            settle(index) {
+                motion.settle(index, (card, active) => onSettle?.(index, card, active));
+            }
+        });
+        return { root, track, stage, motion, controls };
+    }
+
+    function createScreensCarousel() {
+        var carousel = document.querySelector('.cognify-screens-carousel');
+        if (!carousel) return;
+        var slides = SCREENS.map(function (screen, index) {
+            var template = document.createElement('template');
+            template.innerHTML = buildScreenSlideMarkup(index).trim();
+            var fragment = document.createDocumentFragment();
+            fragment.append(template.content);
+            return fragment;
+        });
+        createCarouselView({
+            root: carousel,
+            slides: slides,
+            loop: true,
+            ariaLabel: function (index, count) { return 'App screens, slide ' + (index + 1) + ' of ' + count; },
+            indicatorLabel: function (index) { return 'Show ' + SCREENS[index].title + ' screen'; }
+        });
+        var track = document.getElementById('cognify-screens-track');
+        track.addEventListener('click', function (event) {
+            var trigger = event.target.closest('.cognify-screen-shot');
+            if (trigger && openScreenLightbox) openScreenLightbox(trigger);
+        });
+        onLightboxToggle = function () {
+            var lightbox = document.getElementById('cognify-lightbox');
+            carousel._carouselController?.setPaused(Boolean(lightbox && !lightbox.hidden));
+        };
+        bindScreenShotSync(function (theme) {
             var section = document.querySelector('.cognify-screens-section');
             if (section) section.setAttribute('data-screens-theme', theme);
         });
         syncScreenShotSources(pageTheme());
-
-        prevBtn.addEventListener('click', function () {
-            stopAutoplay();
-            movePhysical(-1, true);
-            restartAutoplay();
-        });
-        nextBtn.addEventListener('click', function () {
-            stopAutoplay();
-            movePhysical(1, true);
-            restartAutoplay();
-        });
-        if (toggleBtn) {
-            updateToggleButton();
-            toggleBtn.addEventListener('click', function () {
-                userPaused = !userPaused;
-                updateToggleButton();
-                if (userPaused) stopAutoplay();
-                else restartAutoplay();
-            });
-        }
-        dotsRoot.addEventListener('click', function (event) {
-            var dot = event.target.closest('.cognify-carousel-dot');
-            if (!dot) return;
-            stopAutoplay();
-            goToLogical(Number(dot.getAttribute('data-index')), true);
-            restartAutoplay();
-        });
-
-        function onPointerDown(event) {
-            if (count < 2) return;
-            if (transitioning) snapCompleteInFlight();
-            if (event.pointerType === 'mouse' && event.button !== 0) return;
-            pointerSession = {
-                id: event.pointerId,
-                startX: event.clientX
-            };
-            dragGestureActive = false;
-            stopAutoplay();
-        }
-
-        function onPointerMove(event) {
-            if (!pointerSession || event.pointerId !== pointerSession.id) return;
-            var delta = event.clientX - pointerSession.startX;
-            if (!dragging && Math.abs(delta) > 8) {
-                dragGestureActive = true;
-                dragging = true;
-                dragPointerId = event.pointerId;
-                dragStartX = pointerSession.startX;
-                dragDelta = delta;
-                track.classList.add('is-dragging');
-                try { strip.setPointerCapture(dragPointerId); } catch (error) {}
-            }
-            if (!dragging) return;
-            dragDelta = delta;
-            applyTransform(true);
-        }
-
-        function finishDrag(event) {
-            if (!pointerSession) return;
-            if (event && event.pointerId !== pointerSession.id) return;
-            var wasDragging = dragging;
-            pointerSession = null;
-            if (!wasDragging) return;
-            dragging = false;
-            track.classList.remove('is-dragging');
-            try {
-                if (dragPointerId != null) strip.releasePointerCapture(dragPointerId);
-            } catch (error) {}
-            var threshold = Math.min(80, step() * 0.18);
-            var delta = dragDelta;
-            dragDelta = 0;
-            dragPointerId = null;
-            if (delta > threshold) {
-                suppressScreenClick = true;
-                movePhysical(-1, true);
-            } else if (delta < -threshold) {
-                suppressScreenClick = true;
-                movePhysical(1, true);
-            } else applyTransform(false);
-            restartAutoplay();
-        }
-
-        strip.addEventListener('click', function (event) {
-            if (suppressScreenClick || dragGestureActive) {
-                suppressScreenClick = false;
-                dragGestureActive = false;
-                return;
-            }
-            var trigger = event.target.closest('.cognify-screen-shot');
-            if (!trigger || !openScreenLightbox) return;
-            openScreenLightbox(trigger);
-        });
-
-        track.addEventListener('pointerdown', onPointerDown);
-        track.addEventListener('pointermove', onPointerMove);
-        track.addEventListener('pointerup', finishDrag);
-        track.addEventListener('pointercancel', finishDrag);
-
-        window.addEventListener('resize', function () {
-            applySlideMetrics();
-            applyTransform(true);
-        });
-
-        carousel.addEventListener('mouseenter', stopAutoplay);
-        carousel.addEventListener('mouseleave', restartAutoplay);
-        carousel.addEventListener('focusin', stopAutoplay);
-        carousel.addEventListener('focusout', function (event) {
-            if (!carousel.contains(event.relatedTarget)) restartAutoplay();
-        });
-
-        function isEditableFocus(target) {
-            if (!target || !target.closest) return false;
-            return !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]');
-        }
-
-        function carouselVisibleInViewport() {
-            var rect = carousel.getBoundingClientRect();
-            var vh = window.innerHeight || document.documentElement.clientHeight;
-            return rect.width > 0 && rect.bottom > 0 && rect.top < vh;
-        }
-
-        document.addEventListener('keydown', function (event) {
-            var lightboxRoot = document.getElementById('cognify-lightbox');
-            if (lightboxRoot && !lightboxRoot.hidden) return;
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-            if (event.altKey || event.ctrlKey || event.metaKey) return;
-            if (isEditableFocus(event.target)) return;
-            var focused = carousel.contains(document.activeElement);
-            if (!focused && !carouselVisibleInViewport()) return;
-            event.preventDefault();
-            stopAutoplay();
-            movePhysical(event.key === 'ArrowLeft' ? -1 : 1, true);
-            restartAutoplay();
-        });
-
-        restartAutoplay();
     }
 
     function initLightbox() {
@@ -792,6 +1094,7 @@
         var prevBtn = document.getElementById('cognify-lightbox-prev');
         var nextBtn = document.getElementById('cognify-lightbox-next');
         var image = document.getElementById('cognify-lightbox-image');
+        var imageAlt = document.getElementById('cognify-lightbox-image-alt');
         var title = document.getElementById('cognify-lightbox-title');
         var caption = document.getElementById('cognify-lightbox-caption');
         if (!root || !image) return;
@@ -817,7 +1120,9 @@
             if (count < 1) return;
             lightboxOpenIndex = ((index % count) + count) % count;
             var payload = screenPayload(SCREENS[lightboxOpenIndex], pageTheme());
-            image.src = payload.src;
+            var light = pageTheme() === 'light';
+            image.src = light ? SCREENS[lightboxOpenIndex].srcDark : payload.src;
+            imageAlt.src = light ? payload.src : (SCREENS[lightboxOpenIndex].srcLight || payload.src);
             image.alt = payload.title + ' screen preview';
             title.textContent = payload.title;
             caption.textContent = payload.caption;
@@ -835,6 +1140,7 @@
             setLenisStopped(true);
             if (closeBtn) closeBtn.focus();
             else if (dialog) dialog.focus();
+            if (onLightboxToggle) onLightboxToggle();
         }
 
         function close() {
@@ -847,6 +1153,7 @@
                 lastTrigger.focus();
             }
             lastTrigger = null;
+            if (onLightboxToggle) onLightboxToggle();
         }
 
         refreshOpenLightbox = function () {
