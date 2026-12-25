@@ -163,7 +163,12 @@ body.cognify-page a:focus-visible { opacity: 0.88; }
     position: sticky;
     top: 0;
     z-index: 30;
-    background: var(--bg-page);
+    pointer-events: none;
+}
+
+.cognify-top-brand,
+.cognify-top .cognify-theme-toggle {
+    pointer-events: auto;
 }
 
 .cognify-top-brand {
